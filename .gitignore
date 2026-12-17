@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+coverage/
+
+# Environment variables (keep .env.example)
+.env
+.env.local
+.env.*.local
+
+# Scratch & temporary files
+.scratch/
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
