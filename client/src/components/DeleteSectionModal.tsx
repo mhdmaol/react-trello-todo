@@ -39,7 +39,7 @@ export function DeleteSectionModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#1C1917]/35 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -48,30 +48,30 @@ export function DeleteSectionModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-section-title"
-        className="w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-xl sm:p-6"
+        className="w-full max-w-md rounded-t-3xl border border-[#E7E0D5] bg-[#FDFBF7] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_20px_50px_rgba(56,43,31,0.16)] sm:rounded-[20px] sm:p-6"
       >
         <h2
           id="delete-section-title"
-          className="text-base font-semibold text-slate-900"
+          className="font-display text-2xl font-normal text-[#1C1917]"
         >
           Delete Section &ldquo;{section.title}&rdquo;?
         </h2>
 
-        <p className="mt-2 text-sm text-slate-600">
+        <p className="mt-2 text-sm leading-relaxed text-[#78716C]">
           This Section currently contains{' '}
-          <span className="font-semibold text-slate-900">
+          <span className="font-semibold text-[#1C1917]">
             {taskCount} {taskWord}
           </span>
           . Deleting it will permanently remove the Section and all {taskCount}{' '}
           {taskWord} inside it.
         </p>
 
-        <div className="mt-6 flex items-center justify-end gap-2">
+        <div className="mt-6 flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
             disabled={deleting}
-            className="min-h-[44px] touch-manipulation rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300 sm:min-h-0 sm:px-3.5"
+            className="min-h-[44px] touch-manipulation rounded-full bg-[#F2ECE3] px-5 py-2 text-sm font-medium text-[#44403C] transition hover:bg-[#E7E0D5] focus:outline-none focus:ring-2 focus:ring-[#292524]/20 sm:min-h-0 sm:px-4"
           >
             Cancel
           </button>
@@ -79,7 +79,7 @@ export function DeleteSectionModal({
             type="button"
             onClick={handleConfirm}
             disabled={deleting}
-            className="min-h-[44px] touch-manipulation rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-3.5"
+            className="min-h-[44px] touch-manipulation rounded-full bg-[#DC5347] px-5 py-2 text-sm font-medium text-[#FAF8F5] transition hover:bg-[#C44539] focus:outline-none focus:ring-2 focus:ring-[#DC5347] focus:ring-offset-2 focus:ring-offset-[#FDFBF7] disabled:opacity-50 sm:min-h-0 sm:px-4"
           >
             {deleting ? 'Deleting...' : 'Delete Section'}
           </button>

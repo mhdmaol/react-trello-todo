@@ -9,7 +9,8 @@ import {
 interface TaskEditModalProps {
   task: Task;
   onClose: () => void;
-  onSave: (taskId: number, updates: UpdateTaskInput) => Promise<void>;
+  /** Resolves true when the Task was saved, false when it failed. */
+  onSave: (taskId: number, updates: UpdateTaskInput) => Promise<boolean>;
 }
 
 export function TaskEditModal({
@@ -25,6 +26,8 @@ export function TaskEditModal({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const savingRef = useRef(false);
+  savingRef.current = saving;
 
   useEffect(() => {
     titleInputRef.current?.focus();
@@ -32,7 +35,7 @@ export function TaskEditModal({
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !savingRef.current) {
         onClose();
       }
     }
@@ -58,22 +61,21 @@ export function TaskEditModal({
 
     setSaving(true);
     setValidationError(null);
-    try {
-      await onSave(task.id, {
-        title: trimmedTitle,
-        description: normalizedDescription,
-        colorLabel,
-      });
-      onClose();
-    } finally {
-      setSaving(false);
-    }
+    const ok = await onSave(task.id, {
+      title: trimmedTitle,
+      description: normalizedDescription,
+      colorLabel,
+    });
+    setSaving(false);
+    // Keep the modal (and the user's edits) open when the save fails, so the
+    // error banner isn't the only trace of what they typed.
+    if (ok) onClose();
   }
 
   return (
     <div
       data-testid="task-edit-backdrop"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#1C1917]/35 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -82,12 +84,12 @@ export function TaskEditModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-task-heading"
-        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-slate-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-xl sm:p-6"
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-[#E7E0D5] bg-[#FDFBF7] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_20px_50px_rgba(56,43,31,0.16)] sm:rounded-[20px] sm:p-6"
       >
         <div className="flex items-center justify-between">
           <h2
             id="edit-task-heading"
-            className="text-base font-semibold text-slate-900"
+            className="font-display text-2xl font-normal text-[#1C1917]"
           >
             Edit Task
           </h2>
@@ -95,7 +97,7 @@ export function TaskEditModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus:ring-2 focus:ring-slate-300"
+            className="rounded-full p-1.5 text-[#8C837A] transition hover:bg-[#F2ECE3] hover:text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#292524]/20"
           >
             <svg
               className="h-5 w-5"
@@ -112,7 +114,7 @@ export function TaskEditModal({
           <div>
             <label
               htmlFor="edit-task-title"
-              className="block text-sm font-medium text-slate-700"
+              className="block text-xs font-semibold tracking-wide text-[#57534E] uppercase"
             >
               Title
             </label>
@@ -126,10 +128,10 @@ export function TaskEditModal({
                 if (validationError) setValidationError(null);
               }}
               maxLength={255}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 sm:py-2 sm:text-sm"
+              className="mt-1.5 w-full rounded-xl border border-[#E2DACD] bg-[#F7F3EC] px-3.5 py-2.5 text-base text-[#1C1917] placeholder:text-[#8C837A] transition focus:border-[#A89F94] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#292524]/10 sm:py-2 sm:text-sm"
             />
             {validationError && (
-              <p className="mt-1.5 text-xs text-red-600" role="alert">
+              <p className="mt-1.5 text-xs text-[#DC5347]" role="alert">
                 {validationError}
               </p>
             )}
@@ -138,7 +140,7 @@ export function TaskEditModal({
           <div>
             <label
               htmlFor="edit-task-description"
-              className="block text-sm font-medium text-slate-700"
+              className="block text-xs font-semibold tracking-wide text-[#57534E] uppercase"
             >
               Description
             </label>
@@ -148,28 +150,28 @@ export function TaskEditModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Add optional details..."
-              className="mt-1.5 w-full resize-y rounded-lg border border-slate-300 px-3 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 sm:py-2 sm:text-sm"
+              className="mt-1.5 w-full resize-y rounded-xl border border-[#E2DACD] bg-[#F7F3EC] px-3.5 py-2.5 text-base text-[#1C1917] placeholder:text-[#8C837A] transition focus:border-[#A89F94] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#292524]/10 sm:py-2 sm:text-sm"
             />
           </div>
 
           <div>
-            <span className="block text-sm font-medium text-slate-700">
+            <span className="block text-xs font-semibold tracking-wide text-[#57534E] uppercase">
               Color Label
             </span>
             <div
               role="radiogroup"
               aria-label="Color Label"
-              className="mt-2 flex flex-wrap items-center gap-2.5"
+              className="mt-2.5 flex flex-wrap items-center gap-2.5"
             >
               <button
                 type="button"
                 role="radio"
                 aria-checked={colorLabel === null}
                 onClick={() => setColorLabel(null)}
-                className={`touch-manipulation rounded-lg border px-3 py-2 text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-blue-500 sm:px-2.5 sm:py-1 ${
+                className={`touch-manipulation rounded-full border px-3.5 py-1.5 text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-[#292524]/25 sm:px-3 sm:py-1 ${
                   colorLabel === null
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                    ? 'border-[#292524] bg-[#292524] text-[#FAF8F5]'
+                    : 'border-[#E2DACD] bg-[#F2ECE3] text-[#44403C] hover:bg-[#E7E0D5]'
                 }`}
               >
                 None
@@ -185,9 +187,9 @@ export function TaskEditModal({
                     aria-label={option.label}
                     title={option.label}
                     onClick={() => setColorLabel(option.value)}
-                    className={`h-9 w-9 touch-manipulation rounded-full transition focus:outline-none focus:ring-2 focus:ring-offset-2 sm:h-7 sm:w-7 ${option.swatchClass} ${
+                    className={`h-9 w-9 touch-manipulation rounded-full transition focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-[#FDFBF7] sm:h-7 sm:w-7 ${option.swatchClass} ${
                       selected
-                        ? `ring-2 ring-offset-2 ${option.ringClass} scale-110`
+                        ? `ring-2 ring-offset-2 ring-offset-[#FDFBF7] ${option.ringClass} scale-110`
                         : 'opacity-80 hover:opacity-100'
                     }`}
                   />
@@ -196,19 +198,19 @@ export function TaskEditModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+          <div className="flex items-center justify-end gap-2.5 border-t border-[#EAE3D9] pt-4">
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="min-h-[44px] touch-manipulation rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300 sm:min-h-0 sm:px-3.5"
+              className="min-h-[44px] touch-manipulation rounded-full bg-[#F2ECE3] px-5 py-2 text-sm font-medium text-[#44403C] transition hover:bg-[#E7E0D5] focus:outline-none focus:ring-2 focus:ring-[#292524]/20 sm:min-h-0 sm:px-4"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="min-h-[44px] touch-manipulation rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2 disabled:opacity-50 sm:min-h-0"
+              className="min-h-[44px] touch-manipulation rounded-full bg-[#292524] px-5 py-2 text-sm font-medium text-[#FAF8F5] transition hover:bg-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#292524] focus:ring-offset-2 focus:ring-offset-[#FDFBF7] disabled:opacity-50 sm:min-h-0"
             >
               {saving ? 'Saving...' : 'Save'}
             </button>

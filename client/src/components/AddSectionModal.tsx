@@ -49,7 +49,7 @@ export function AddSectionModal({ onClose, onCreate }: AddSectionModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#1C1917]/35 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -58,11 +58,11 @@ export function AddSectionModal({ onClose, onCreate }: AddSectionModalProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-section-title"
-        className="w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-xl sm:p-6"
+        className="w-full max-w-md rounded-t-3xl border border-[#E7E0D5] bg-[#FDFBF7] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_20px_50px_rgba(56,43,31,0.16)] sm:rounded-[20px] sm:p-6"
       >
         <h2
           id="add-section-title"
-          className="text-base font-semibold text-slate-900"
+          className="font-display text-2xl font-normal text-[#1C1917]"
         >
           Add Section
         </h2>
@@ -71,7 +71,7 @@ export function AddSectionModal({ onClose, onCreate }: AddSectionModalProps) {
           <div>
             <label
               htmlFor="new-section-title"
-              className="block text-sm font-medium text-slate-700"
+              className="block text-xs font-semibold tracking-wide text-[#57534E] uppercase"
             >
               Section title
             </label>
@@ -86,28 +86,28 @@ export function AddSectionModal({ onClose, onCreate }: AddSectionModalProps) {
               }}
               placeholder="e.g. Errands"
               maxLength={100}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 sm:py-2 sm:text-sm"
+              className="mt-1.5 w-full rounded-xl border border-[#E2DACD] bg-[#F7F3EC] px-3.5 py-2.5 text-base text-[#1C1917] placeholder:text-[#8C837A] transition focus:border-[#A89F94] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#292524]/10 sm:py-2 sm:text-sm"
             />
             {validationError && (
-              <p className="mt-1.5 text-xs text-red-600" role="alert">
+              <p className="mt-1.5 text-xs text-[#DC5347]" role="alert">
                 {validationError}
               </p>
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
+          <div className="flex items-center justify-end gap-2.5 pt-2">
             <button
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="min-h-[44px] touch-manipulation rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300 sm:min-h-0 sm:px-3.5"
+              className="min-h-[44px] touch-manipulation rounded-full bg-[#F2ECE3] px-5 py-2 text-sm font-medium text-[#44403C] transition hover:bg-[#E7E0D5] focus:outline-none focus:ring-2 focus:ring-[#292524]/20 sm:min-h-0 sm:px-4"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="min-h-[44px] touch-manipulation rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2 disabled:opacity-50 sm:min-h-0 sm:px-3.5"
+              className="min-h-[44px] touch-manipulation rounded-full bg-[#292524] px-5 py-2 text-sm font-medium text-[#FAF8F5] transition hover:bg-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#292524] focus:ring-offset-2 focus:ring-offset-[#FDFBF7] disabled:opacity-50 sm:min-h-0 sm:px-4"
             >
               {submitting ? 'Adding...' : 'Create Section'}
             </button>

@@ -38,6 +38,10 @@
   }
 }
 
+.font-display {
+  font-family: "Instrument Serif", Georgia, Cambria, "Times New Roman", serif;
+}
+
 @layer base {
   html,
   body,
@@ -46,10 +50,10 @@
   }
 
   body {
-    background-color: #f1f5f9;
-    color: #0f172a;
+    background-color: #f5f1ea;
+    color: #1c1917;
     font-family:
-      Inter,
+      "Plus Jakarta Sans",
       ui-sans-serif,
       system-ui,
       -apple-system,
