@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>personal-todo · codebase explainer</title>
+<style>
+  :root {
+    --bg: #F5F1EA; --card: #FDFBF7; --ink: #1C1917; --muted: #78716C;
+    --line: #E7E0D5; --chip: #F2ECE3; --code-bg: #1C1917; --code-ink: #F5F1EA;
+    --ui: #845EC2; --state: #3E74B8; --data: #3D8B62; --server: #D97736; --db: #8C837A; --test: #C89B2B; --docs: #57534E;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { max-width: 1180px; margin: 0 auto; padding: 40px 24px 8px; }
+  h1 { font: 400 34px/1.2 Georgia, "Times New Roman", serif; margin: 0 0 6px; }
+  header p { margin: 0; color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; padding: 2px 10px; border-radius: 999px; background: var(--chip); color: #44403C; }
+  .tag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  .search { margin-top: 18px; width: 100%; max-width: 360px; padding: 9px 14px; border-radius: 12px; border: 1px solid var(--line); background: #fff; font: inherit; }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px 24px 64px; display: grid; gap: 22px; }
+  .folder { background: transparent; border: 1px dashed #CFC6B8; border-radius: 20px; padding: 18px; }
+  .folder-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .folder-head svg { width: 18px; height: 18px; flex: none; align-self: center; color: #A89F94; }
+  .folder-path { font: 500 15px ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .folder-desc { color: var(--muted); font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .card { text-align: left; font: inherit; color: inherit; cursor: pointer; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 14px; padding: 12px 14px; transition: transform .12s, box-shadow .12s, border-color .12s; }
+  .card:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(56,43,31,.08); border-color: #D6CFC5; border-left-color: var(--c); }
+  .card:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .card-name { font: 500 14px ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .card-what { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .hidden { display: none !important; }
+  dialog { width: min(720px, 94vw); max-height: 88vh; border: 1px solid var(--line); border-radius: 20px; padding: 0; background: var(--card); color: var(--ink); box-shadow: 0 20px 50px rgba(56,43,31,.2); }
+  dialog::backdrop { background: rgba(28,25,23,.35); }
+  .dlg { padding: 22px 24px 24px; overflow: auto; max-height: 88vh; }
+  .dlg-top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+  .dlg h2 { font: 400 24px/1.25 Georgia, serif; margin: 6px 0 2px; }
+  .dlg .path { font: 13px ui-monospace, Consolas, monospace; color: var(--muted); }
+  .close { border: 0; background: var(--chip); border-radius: 999px; width: 34px; height: 34px; font-size: 18px; cursor: pointer; color: #44403C; flex: none; }
+  .close:hover { background: var(--line); }
+  .dlg h3 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #57534E; margin: 18px 0 6px; }
+  .dlg p { margin: 0; }
+  pre { margin: 0; background: var(--code-bg); color: var(--code-ink); border-radius: 12px; padding: 14px 16px; overflow-x: auto; font: 13px/1.55 ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .links { display: flex; flex-wrap: wrap; gap: 6px; }
+  .link { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 2px 10px; font: 12px ui-monospace, Consolas, monospace; cursor: pointer; color: inherit; }
+  .link:hover { background: var(--chip); }
+</style>
+</head>
+<body>
+<header>
+  <h1>personal-todo, explained</h1>
+  <p>Each dashed box is a folder. Each card is a file, or one job inside a big file. Click a card to see what it does and the code it starts from.</p>
+  <div class="legend" id="legend"></div>
+  <input class="search" id="search" type="search" placeholder="Filter cards… (e.g. drag, Task, SQL)" aria-label="Filter cards" />
+</header>
+<main id="board"></main>
+
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <div class="dlg">
+    <div class="dlg-top">
+      <div>
+        <span class="tag" id="dlg-tag"></span>
+        <h2 id="dlg-title"></h2>
+        <div class="path" id="dlg-path"></div>
+      </div>
+      <button class="close" id="dlg-close" aria-label="Close">×</button>
+    </div>
+    <h3>What it does</h3>
+    <p id="dlg-what"></p>
+    <h3>Starts from</h3>
+    <pre><code id="dlg-code"></code></pre>
+    <div id="dlg-links-wrap">
+      <h3>Works with</h3>
+      <div class="links" id="dlg-links"></div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+const KINDS = {
+  ui:     { label: 'Screen (UI)',     color: 'var(--ui)' },
+  state:  { label: 'App state & logic', color: 'var(--state)' },
+  data:   { label: 'Shared data & rules', color: 'var(--data)' },
+  server: { label: 'Server',          color: 'var(--server)' },
+  db:     { label: 'Database',        color: 'var(--db)' },
+  test:   { label: 'Tests',           color: 'var(--test)' },
+  docs:   { label: 'Docs & config',   color: 'var(--docs)' },
+};
+
+const FOLDERS = [
+{
+  path: 'client/src/', desc: 'The React app entry point and the code every screen shares.',
+  cards: [
+    { id: 'main', name: 'main.tsx', kind: 'ui', what: 'Starts the app',
+      detail: 'Finds the #root element in index.html and renders <App /> inside it. StrictMode runs extra checks while you develop.',
+      code: String.raw`const root = createRoot(document.getElementById('root')!);
+
+root.render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);`, links: ['app-state'] },
+    { id: 'app-state', name: 'App.tsx · Board state', kind: 'state', what: 'Holds every Section and Task',
+      detail: 'App is the single owner of the Board. It loads it once from the server, keeps it in the sections variable, and passes pieces down to the components. Every change (add, rename, complete, delete, move) goes through a handler here.',
+      code: String.raw`const [sections, setSections] = useState<SectionWithTasks[]>([]);
+const [loading, setLoading] = useState(true);
+const [error, setError] = useState<string | null>(null);
+
+const loadBoard = useCallback(async () => {
+  const data = await api.getBoard();
+  setSections(sortSections(data.sections));
+}, []);`, links: ['api', 'sorting', 'section-panel', 'optimistic'] },
+    { id: 'optimistic', name: 'App.tsx · Optimistic changes', kind: 'state', what: 'Update screen first, undo on failure',
+      detail: 'Handlers change the screen right away so the app feels instant, then call the server. If the server agrees, its copy replaces the guess. If it fails, only that one change is undone (replaceTask) and an error banner appears.',
+      code: String.raw`const optimisticTask: Task = { ...task, isCompleted: !task.isCompleted };
+setSections((prev) => replaceTask(prev, optimisticTask));   // 1. show it now
+
+try {
+  const updated = await api.updateTask(task.id, { isCompleted: !task.isCompleted });
+  setSections((prev) => replaceTask(prev, updated));        // 2. keep server copy
+} catch (err) {
+  setSections((prev) => replaceTask(prev, task));           // 3. undo just this one
+  setError(getErrorMessage(err, 'Failed to update Task completion.'));
+}`, links: ['app-state', 'api', 'error-banner'] },
+    { id: 'layout', name: 'App.tsx · Column layout', kind: 'state', what: 'Which column each Section sits in',
+      detail: 'The Board shows 1–4 columns depending on window width. sectionColumns remembers which column you dragged each Section into, and is saved in localStorage (this browser only). Sections without a saved column are spread across the columns in turn.',
+      code: String.raw`const [columnCount, setColumnCount] = useState(() => getColumnCount(window.innerWidth));
+const [sectionColumns, setSectionColumns] = useState<Record<number, number>>(
+  () => loadStoredSectionColumns(),   // from localStorage
+);
+
+const columns = useMemo(() => {
+  // put each Section into cols[savedColumn] or cols[index % columnCount]
+}, [sections, sectionColumns, columnCount]);`, links: ['dnd', 'app-state'] },
+    { id: 'dnd', name: 'App.tsx · Drag and drop', kind: 'state', what: 'Moves Tasks and Sections',
+      detail: 'Uses dnd-kit. While dragging, activeDrag remembers what is being dragged and the over-state highlights the target. On drop, handleDragEnd decides: a Task dropped on another Section is moved there; a Section dropped on a column or another Section is reordered and saved.',
+      code: String.raw`const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
+const [overSectionId, setOverSectionId] = useState<number | null>(null);
+
+function handleDragEnd({ active, over }: DragEndEvent) {
+  if (active.data.current?.type === 'task' && over?.data.current?.type === 'section') {
+    void handleMoveTaskToSection(active.data.current.task, over.data.current.section.id);
+  }
+  // ...section branch: rebuild columns, then handleReorderSections(nextOrder)
+}`, links: ['layout', 'task-item', 'section-panel'] },
+    { id: 'search', name: 'App.tsx · Search', kind: 'state', what: 'Filters Tasks as you type',
+      detail: 'searchQuery comes from the header search box. For each Section, only Tasks whose title or description contains the text are shown. Sections themselves always stay visible.',
+      code: String.raw`const [searchQuery, setSearchQuery] = useState('');
+
+const visibleTasksBySectionId = useMemo(() => {
+  const map = new Map<number, Task[]>();
+  for (const section of sections) {
+    map.set(section.id, filterTasksByQuery(section.tasks, searchQuery));
+  }
+  return map;
+}, [sections, searchQuery]);`, links: ['board-header', 'sorting'] },
+    { id: 'api', name: 'api.ts', kind: 'state', what: 'The only file that calls the server',
+      detail: 'One request() helper does every fetch: adds the JSON header, turns failures into an ApiError with a readable message, and handles empty 204 replies. The api object lists one function per server endpoint.',
+      code: String.raw`export const api = {
+  getBoard:        ()                => request<BoardResponse>('/api/board'),
+  createSection:   (title)           => /* POST   /api/sections */,
+  renameSection:   (id, title)       => /* PATCH  /api/sections/:id */,
+  reorderSections: (sectionIds)      => /* PUT    /api/sections/reorder */,
+  deleteSection:   (id)              => /* DELETE /api/sections/:id */,
+  createTask:      (input)           => /* POST   /api/tasks */,
+  updateTask:      (id, input)       => /* PATCH  /api/tasks/:id */,
+  deleteTask:      (id)              => /* DELETE /api/tasks/:id */,
+};`, links: ['route-board', 'route-sections', 'route-tasks'] },
+    { id: 'sorting', name: 'sorting.ts', kind: 'data', what: 'Order of Sections and Tasks',
+      detail: 'Keeps the screen in the same order as the server: Sections by position; inside a Section, unfinished Tasks first (newest on top), then finished Tasks (most recently finished on top). Also has the search filter.',
+      code: String.raw`const isDone = a.isCompleted !== b.isCompleted;   // finished Tasks sink to the bottom
+
+export function sortTasks(tasks: Task[]): Task[] { /* active by createdAt DESC, done by completedAt DESC */ }
+export function sortSections(sections: SectionWithTasks[]) { /* position ASC, id ASC */ }
+export function filterTasksByQuery(tasks: Task[], query: string) { /* title or description contains query */ }`, links: ['route-board'] },
+    { id: 'types', name: 'types.ts', kind: 'data', what: 'Shapes of Task, Section, ColorLabel',
+      detail: 'TypeScript descriptions of the data the server sends, plus the six Color Label options and their colors.',
+      code: String.raw`export type ColorLabel = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple';
+
+export interface Task {
+  id: number; sectionId: number; title: string; description: string | null;
+  colorLabel: ColorLabel | null; isCompleted: boolean; completedAt: string | null;
+}
+
+export const COLOR_LABEL_OPTIONS = [ { value: 'red', label: 'Red', barClass: 'bg-[#DC5347]' }, /* ... */ ];`, links: ['server-types'] },
+    { id: 'css', name: 'index.css', kind: 'ui', what: 'Tailwind + animations',
+      detail: 'Loads Tailwind CSS and defines the fonts and small animations (like the checkbox pop when a Task is completed).',
+      code: String.raw`@import "tailwindcss";
+/* plus @keyframes for check-pop / check-ring */`, links: ['task-item'] },
+  ],
+},
+{
+  path: 'client/src/components/', desc: 'The pieces you see on screen. They show data and report clicks back to App.',
+  cards: [
+    { id: 'board-header', name: 'BoardHeader.tsx', kind: 'ui', what: 'Title, search box, Add Section',
+      detail: 'The top bar. Shows how many unfinished Tasks there are, the search box, and the "+ Add Section" button. It keeps no data of its own.',
+      code: String.raw`const activeTaskCount = props.activeTaskCount;   // from App
+
+<input type="search" value={searchQuery} onChange={(e) => onSearchChange(e.target.value)} />
+<button onClick={onAddSectionClick}>+ Add Section</button>`, links: ['search', 'add-section'] },
+    { id: 'section-panel', name: 'SectionPanel.tsx', kind: 'ui', what: 'One Section with its Tasks',
+      detail: 'Draws a Section: drag handle, title (click to rename), Task count, delete button, quick-add box, and the list of Tasks. Also animates Tasks sliding when their order changes.',
+      code: String.raw`const [isEditingTitle, setIsEditingTitle] = useState(false);
+const [draftTitle, setDraftTitle] = useState(section.title);
+const [quickAddTitle, setQuickAddTitle] = useState('');
+
+const { setNodeRef, listeners, transform } = useSortable({
+  id: 'section-' + section.id,
+  data: { type: 'section', section },   // lets App know a Section is being dragged
+});`, links: ['task-item', 'dnd', 'app-state'] },
+    { id: 'task-item', name: 'TaskItem.tsx', kind: 'ui', what: 'One Task card',
+      detail: 'Shows the Task title, description preview, color bar, a round checkbox to complete it, and a delete button. Clicking the card opens the edit window. The whole card can be dragged.',
+      code: String.raw`const colorOption = task.colorLabel ? COLOR_LABEL_MAP[task.colorLabel] : null;
+
+const { setNodeRef, setActivatorNodeRef, listeners } = useDraggable({
+  id: 'task-' + task.id,
+  data: { type: 'task', task },
+});`, links: ['task-edit', 'dnd', 'optimistic'] },
+    { id: 'task-edit', name: 'TaskEditModal.tsx', kind: 'ui', what: 'Edit title, notes, color',
+      detail: 'Pop-up window for one Task. Checks the title is not blank, then saves. It only closes when the save worked, so your edits are not lost if it fails.',
+      code: String.raw`const [title, setTitle] = useState(task.title);
+const [description, setDescription] = useState(task.description ?? '');
+const [colorLabel, setColorLabel] = useState<ColorLabel | null>(task.colorLabel);
+
+const ok = await onSave(task.id, { title, description, colorLabel });
+if (ok) onClose();`, links: ['optimistic', 'types'] },
+    { id: 'add-section', name: 'AddSectionModal.tsx', kind: 'ui', what: 'Create a new Section',
+      detail: 'Pop-up with one text box. Rejects blank names or names over 100 characters, then asks App to create the Section.',
+      code: String.raw`const [title, setTitle] = useState('');
+const [validationError, setValidationError] = useState<string | null>(null);
+const [submitting, setSubmitting] = useState(false);`, links: ['board-header', 'route-sections'] },
+    { id: 'delete-section', name: 'DeleteSectionModal.tsx', kind: 'ui', what: 'Confirm deleting a Section',
+      detail: 'Only appears when the Section still has Tasks. Warns how many Tasks will be deleted with it. Empty Sections are deleted straight away without asking.',
+      code: String.raw`const taskCount = section.tasks.length;
+const taskWord = taskCount === 1 ? 'Task' : 'Tasks';
+const [deleting, setDeleting] = useState(false);`, links: ['route-sections'] },
+    { id: 'error-banner', name: 'ErrorBanner.tsx', kind: 'ui', what: 'Shows what went wrong',
+      detail: 'A dismissible strip under the header that shows the last error message. It does not block the rest of the page.',
+      code: String.raw`const message = props.message;   // App's error state
+
+<div role="alert">{message} <button onClick={onDismiss}>×</button></div>`, links: ['optimistic', 'api'] },
+  ],
+},
+{
+  path: 'client/src/test/', desc: 'Client tests. They render the real App against a fake server.',
+  cards: [
+    { id: 'mock-api', name: 'mockApi.ts', kind: 'test', what: 'Fake server for tests',
+      detail: 'Replaces fetch with an in-memory Board, records every request, and can be told to fail the next request so tests can check error handling.',
+      code: String.raw`const server = installFetchStub();        // starts with 3 sample Sections
+
+server.setFailNext({ method: 'PATCH', pathIncludes: '/api/tasks/11', status: 500 });
+server.requests;                            // every call the App made`, links: ['client-tests'] },
+    { id: 'client-tests', name: '*.test.tsx', kind: 'test', what: 'What the UI must do',
+      detail: 'Four test files: Board and Sections, Tasks and the edit window, search and drag-and-drop, and the UI bug regressions. Run with npm test inside client/.',
+      code: String.raw`const user = userEvent.setup();
+render(<App />);
+await user.type(screen.getByLabelText('Add a Task to Urgent'), 'Buy milk{Enter}');
+expect(screen.getByText('Buy milk')).toBeInTheDocument();`, links: ['mock-api'] },
+  ],
+},
+{
+  path: 'server/src/', desc: 'The Express server: starts up, connects to MySQL, checks input, formats errors.',
+  cards: [
+    { id: 'server-index', name: 'index.ts', kind: 'server', what: 'Starts the server',
+      detail: 'Reads settings from .env, opens the MySQL connection pool, builds the app, and listens on port 3001. Closes the pool cleanly on Ctrl+C.',
+      code: String.raw`const port = Number(process.env.PORT || 3001);
+const pool = createPool();
+const app = createApp(pool);
+app.listen(port);`, links: ['server-app', 'db'] },
+    { id: 'server-app', name: 'app.ts', kind: 'server', what: 'Connects the routes',
+      detail: 'Builds the Express app: allows the client origin (CORS), parses JSON, mounts the three routers under /api, and adds the 404 and error handlers last.',
+      code: String.raw`const app = express();
+app.use(express.json());
+app.use('/api/board',    createBoardRouter(pool));
+app.use('/api/sections', createSectionsRouter(pool));
+app.use('/api/tasks',    createTasksRouter(pool));
+app.use(errorHandler);`, links: ['route-board', 'route-sections', 'route-tasks', 'errors'] },
+    { id: 'db', name: 'db.ts', kind: 'server', what: 'MySQL connection + row mapping',
+      detail: 'Creates the connection pool (always in UTC) and converts database rows (snake_case) into the JSON shape the client expects (camelCase).',
+      code: String.raw`const pool = mysql.createPool({ host, port, user, password, database, timezone: 'Z' });
+
+export function mapTaskRow(row: TaskRow): Task {
+  return { id: row.id, sectionId: row.section_id, isCompleted: Boolean(row.is_completed), /* ... */ };
+}`, links: ['schema'] },
+    { id: 'validation', name: 'validation.ts', kind: 'server', what: 'Checks every request',
+      detail: 'Small functions that check request input and throw a VALIDATION_ERROR if it is wrong: titles not blank and not too long, ids are positive numbers, colors are one of the six labels.',
+      code: String.raw`const title = validateTitle(body.title, 255);      // trims, rejects blank / too long
+const sectionId = validatePositiveInt(body.sectionId, 'sectionId');
+const colorLabel = validateColorLabel(body.colorLabel); // one of 6 or null`, links: ['errors', 'route-tasks'] },
+    { id: 'errors', name: 'errors.ts', kind: 'server', what: 'One error format for everything',
+      detail: 'Defines AppError and the final error handler. Any failure becomes JSON like { error: { code, message } } with status 400, 404 or 500.',
+      code: String.raw`const err = new AppError(400, 'VALIDATION_ERROR', 'Invalid title: cannot be empty');
+
+// errorHandler turns it into:
+// 400 { "error": { "code": "VALIDATION_ERROR", "message": "..." } }`, links: ['api'] },
+    { id: 'server-types', name: 'types.ts', kind: 'data', what: 'Server copy of the data shapes',
+      detail: 'Same Task and Section shapes as the client, plus the raw database row types. This is written by hand and must match client/src/types.ts.',
+      code: String.raw`export const COLOR_LABELS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'] as const;
+export type ColorLabel = (typeof COLOR_LABELS)[number];`, links: ['types'] },
+  ],
+},
+{
+  path: 'server/src/routes/', desc: 'One file per kind of thing. Each turns a URL into SQL.',
+  cards: [
+    { id: 'route-board', name: 'board.ts', kind: 'server', what: 'GET /api/board',
+      detail: 'Loads all Sections and all Tasks in two queries, groups Tasks under their Section, and returns the whole Board already sorted.',
+      code: String.raw`const [sectionRows] = await pool.query('SELECT ... FROM sections ORDER BY position ASC, id ASC');
+const [taskRows]    = await pool.query('SELECT ... FROM tasks ORDER BY is_completed ASC, ...');
+const tasksBySectionId = new Map<number, Task[]>();`, links: ['sorting', 'db'] },
+    { id: 'route-sections', name: 'sections.ts', kind: 'server', what: 'Create, rename, reorder, delete',
+      detail: 'New Sections go to the end. Reorder runs inside a transaction and requires the full list of Section ids, so the order can never end up half-saved. Deleting a Section also deletes its Tasks.',
+      code: String.raw`const nextPosition = MAX(position) + 1;           // POST: append to the end
+
+await connection.beginTransaction();              // PUT /reorder
+for (let position = 0; position < sectionIds.length; position += 1) {
+  await connection.execute('UPDATE sections SET position = ? WHERE id = ?', [position, sectionIds[position]]);
+}
+await connection.commit();`, links: ['schema', 'layout'] },
+    { id: 'route-tasks', name: 'tasks.ts', kind: 'server', what: 'Create, edit, complete, move, delete',
+      detail: 'PATCH changes only the fields you send. Completing a Task stamps completedAt; un-completing clears it. Moving to another Section keeps the completion state.',
+      code: String.raw`const setClauses: string[] = [];
+
+if (!wasCompleted && nextIsCompleted) setClauses.push('is_completed = 1', 'completed_at = CURRENT_TIMESTAMP(3)');
+if (wasCompleted && !nextIsCompleted) setClauses.push('is_completed = 0', 'completed_at = NULL');
+if (nextSectionId !== undefined)     setClauses.push('section_id = ?');`, links: ['validation', 'schema', 'optimistic'] },
+  ],
+},
+{
+  path: 'server/sql/  ·  server/src/scripts/', desc: 'The database tables, starter data, and the commands that create them.',
+  cards: [
+    { id: 'schema', name: 'schema.sql', kind: 'db', what: 'The two tables',
+      detail: 'sections (title, position) and tasks (title, description, color, completion). Each Task belongs to one Section; ON DELETE CASCADE removes Tasks with their Section.',
+      code: String.raw`CREATE TABLE tasks (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  section_id INT UNSIGNED NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  color_label ENUM('red','orange','yellow','green','blue','purple') NULL,
+  is_completed TINYINT(1) NOT NULL DEFAULT 0,
+  FOREIGN KEY (section_id) REFERENCES sections (id) ON DELETE CASCADE
+);`, links: ['db', 'route-sections'] },
+    { id: 'seed', name: 'seed.sql', kind: 'db', what: 'Starter Sections',
+      detail: 'Adds three starter Sections (Urgent, Next Up, Someday), but only when the Board has no Sections yet, so running it twice is safe.',
+      code: String.raw`const starter = ['Urgent', 'Next Up', 'Someday'];   -- positions 0, 1, 2
+
+INSERT INTO sections (title, position) SELECT ... WHERE NOT EXISTS (SELECT 1 FROM sections LIMIT 1);`, links: ['schema'] },
+    { id: 'scripts', name: 'db-init.ts · db-seed.ts', kind: 'db', what: 'Set up MySQL',
+      detail: 'db-init creates the database and runs schema.sql. db-seed runs seed.sql. Both read connection settings from server/.env.',
+      code: String.raw`const config = getDbConfig();        // DB_HOST, DB_USER, DB_PASSWORD, DB_NAME from .env
+const dbName = assertValidDatabaseName(config.database);
+// CREATE DATABASE IF NOT EXISTS dbName; then run schema.sql`, links: ['schema', 'seed'] },
+  ],
+},
+{
+  path: 'server/tests/', desc: 'Server tests. They run against a real MySQL test database.',
+  cards: [
+    { id: 'server-tests', name: '*.test.ts', kind: 'test', what: 'Checks every endpoint',
+      detail: 'helpers.ts creates a separate personal_todo_test database, loads the schema, and gives each test a fresh app. Tests cover the Board, Sections and Tasks endpoints and their error cases.',
+      code: String.raw`const ctx = await setupTestContext();      // fresh test DB + app
+const res = await request(ctx.app).get('/api/board');
+expect(res.status).toBe(200);`, links: ['route-board', 'route-sections', 'route-tasks'] },
+  ],
+},
+{
+  path: 'docs/  ·  root', desc: 'Decisions, the API contract, and the words this project uses.',
+  cards: [
+    { id: 'contract', name: 'API-CONTRACT.md', kind: 'docs', what: 'The rules client and server follow',
+      detail: 'Lists every endpoint, the JSON shapes, the sort order, and the error format. Both sides were built from this document.',
+      code: String.raw`const baseUrl = '/api';   // client dev server (5173) proxies to the server (3001)
+// GET /api/board, POST /api/sections, PATCH /api/tasks/:id, ...`, links: ['api', 'server-app'] },
+    { id: 'glossary', name: 'GLOSSARY.md', kind: 'docs', what: 'Board, Section, Task, Color Label',
+      detail: 'The four words the project uses and the words to avoid (for example, say Section, not column or list).',
+      code: String.raw`const terms = ['Board', 'Section', 'Task', 'Color Label'];`, links: [] },
+    { id: 'adr', name: 'adr/0001 · 0002', kind: 'docs', what: 'Decisions already made',
+      detail: '0001: local-only, no login. 0002: plain SQL with mysql2 instead of an ORM.',
+      code: String.raw`const auth = null;            // ADR 0001: runs on your machine only
+const orm = 'none (mysql2)';  // ADR 0002: raw SQL + schema.sql`, links: ['db'] },
+    { id: 'vite', name: 'client/vite.config.ts', kind: 'docs', what: 'Dev server + proxy',
+      detail: 'Runs the client on port 5173 and forwards any /api request to the server on 3001, so the browser only talks to one address.',
+      code: String.raw`const proxy = { '/api': { target: 'http://localhost:3001', changeOrigin: true } };`, links: ['api', 'server-index'] },
+  ],
+},
+];
+
+const byId = new Map();
+FOLDERS.forEach((f) => f.cards.forEach((c) => byId.set(c.id, { ...c, folder: f.path })));
+
+const legend = document.getElementById('legend');
+Object.values(KINDS).forEach((k) => {
+  const s = document.createElement('span');
+  s.className = 'tag'; s.style.setProperty('--c', k.color); s.textContent = k.label;
+  legend.appendChild(s);
+});
+
+const folderIcon = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h4l1.5 2h7.5A1.5 1.5 0 0 1 18 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5z"/></svg>';
+const board = document.getElementById('board');
+FOLDERS.forEach((f) => {
+  const sec = document.createElement('section');
+  sec.className = 'folder';
+  const head = document.createElement('div');
+  head.className = 'folder-head';
+  head.innerHTML = folderIcon;
+  const p = document.createElement('span'); p.className = 'folder-path'; p.textContent = f.path;
+  const d = document.createElement('span'); d.className = 'folder-desc'; d.textContent = f.desc;
+  head.append(p, d);
+  const grid = document.createElement('div'); grid.className = 'grid';
+  f.cards.forEach((c) => {
+    const b = document.createElement('button');
+    b.className = 'card'; b.type = 'button'; b.dataset.id = c.id;
+    b.style.setProperty('--c', KINDS[c.kind].color);
+    b.dataset.search = (c.name + ' ' + c.what + ' ' + c.detail + ' ' + f.path).toLowerCase();
+    const n = document.createElement('div'); n.className = 'card-name'; n.textContent = c.name;
+    const w = document.createElement('div'); w.className = 'card-what'; w.textContent = c.what;
+    b.append(n, w);
+    b.addEventListener('click', () => openCard(c.id));
+    grid.appendChild(b);
+  });
+  sec.append(head, grid);
+  board.appendChild(sec);
+});
+
+const dlg = document.getElementById('dlg');
+function openCard(id) {
+  const c = byId.get(id);
+  if (!c) return;
+  const tag = document.getElementById('dlg-tag');
+  tag.textContent = KINDS[c.kind].label; tag.style.setProperty('--c', KINDS[c.kind].color);
+  document.getElementById('dlg-title').textContent = c.name;
+  document.getElementById('dlg-path').textContent = c.folder;
+  document.getElementById('dlg-what').textContent = c.detail;
+  document.getElementById('dlg-code').textContent = c.code;
+  const links = document.getElementById('dlg-links');
+  links.replaceChildren();
+  (c.links || []).forEach((lid) => {
+    const t = byId.get(lid); if (!t) return;
+    const b = document.createElement('button');
+    b.className = 'link'; b.type = 'button'; b.textContent = t.name;
+    b.addEventListener('click', () => openCard(lid));
+    links.appendChild(b);
+  });
+  document.getElementById('dlg-links-wrap').classList.toggle('hidden', links.children.length === 0);
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector('.dlg').scrollTop = 0;
+}
+document.getElementById('dlg-close').addEventListener('click', () => dlg.close());
+dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+
+document.getElementById('search').addEventListener('input', (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('.folder').forEach((sec) => {
+    let shown = 0;
+    sec.querySelectorAll('.card').forEach((card) => {
+      const hit = !q || card.dataset.search.includes(q);
+      card.classList.toggle('hidden', !hit);
+      if (hit) shown += 1;
+    });
+    sec.classList.toggle('hidden', shown === 0);
+  });
+});
+</script>
+</body>
+</html>
