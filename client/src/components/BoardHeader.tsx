@@ -1,40 +1,34 @@
 interface BoardHeaderProps {
   searchQuery: string;
+  activeTaskCount: number;
   onSearchChange: (query: string) => void;
   onAddSectionClick: () => void;
 }
 
 export function BoardHeader({
   searchQuery,
+  activeTaskCount,
   onSearchChange,
   onAddSectionClick,
 }: BoardHeaderProps) {
+  const taskLabel = activeTaskCount === 1 ? 'task' : 'tasks';
+
   return (
-    <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-      <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:flex-nowrap sm:gap-3 sm:px-6 sm:py-3">
-        <div className="flex items-center gap-2.5">
-          <div
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-sm font-semibold text-white"
-            aria-hidden="true"
-          >
-            ✓
-          </div>
-          <h1 className="text-base font-semibold tracking-tight text-slate-900 sm:text-lg">
-            Personal Todo Board
+    <header className="sticky top-0 z-20 border-b border-[#EAE3D9] bg-[#FAF8F4]/95 backdrop-blur-xs">
+      <div className="mx-auto grid max-w-screen-2xl grid-cols-[1fr_auto] items-center gap-x-3 gap-y-3 px-4 py-3 sm:grid-cols-[1fr_minmax(0,28rem)_1fr] sm:gap-4 sm:px-6 sm:py-4">
+        <div className="min-w-0 justify-self-start">
+          <h1 className="font-display text-2xl leading-tight font-normal tracking-tight text-[#1C1917] sm:text-[30px]">
+            My Personal Board
           </h1>
+          <p className="mt-0.5 text-xs text-[#78716C] sm:text-[13px]">
+            Focus on what matters today · {activeTaskCount} active {taskLabel}{' '}
+            remaining
+          </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onAddSectionClick}
-          className="shrink-0 touch-manipulation rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white shadow-2xs transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2 sm:hidden"
-        >
-          + Add Section
-        </button>
-
-        <div className="relative w-full sm:w-auto sm:max-w-xs sm:flex-1">
+        <div className="relative col-span-2 order-3 w-full sm:col-span-1 sm:order-2 sm:mx-auto sm:max-w-md">
           <svg
-            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
+            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8C837A]"
             viewBox="0 0 20 20"
             fill="currentColor"
             aria-hidden="true"
@@ -51,14 +45,14 @@ export function BoardHeader({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search Tasks..."
             aria-label="Search Tasks"
-            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pr-9 pl-9 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 sm:py-1.5 sm:pr-8 sm:text-sm"
+            className="w-full rounded-full border border-[#E2DACD] bg-[#F5F1EA] py-2 pr-9 pl-10 text-base text-[#1C1917] placeholder:text-[#8C837A] transition focus:border-[#A89F94] focus:bg-[#FFFFFF] focus:outline-none focus:ring-2 focus:ring-[#292524]/10 sm:py-2 sm:pr-8 sm:text-sm"
           />
           {searchQuery.length > 0 && (
             <button
               type="button"
               onClick={() => onSearchChange('')}
               aria-label="Clear search"
-              className="absolute top-1/2 right-1.5 flex h-8 w-8 -translate-y-1/2 items-center justify-center touch-manipulation rounded text-slate-400 hover:bg-slate-200 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:right-2 sm:h-6 sm:w-6"
+              className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 touch-manipulation items-center justify-center rounded-full text-[#8C837A] hover:bg-[#EAE3D9] hover:text-[#292524] focus:outline-none focus:ring-2 focus:ring-[#292524]/20 sm:h-6 sm:w-6"
             >
               <svg
                 className="h-4 w-4"
@@ -71,6 +65,14 @@ export function BoardHeader({
             </button>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={onAddSectionClick}
+          className="order-2 inline-flex shrink-0 touch-manipulation items-center gap-1.5 justify-self-end rounded-full bg-[#292524] px-4 py-2 text-xs font-medium text-[#FAF8F5] shadow-[0_2px_8px_rgba(41,37,36,0.16)] transition hover:bg-[#1C1917] active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-[#292524] focus:ring-offset-2 focus:ring-offset-[#FAF8F4] sm:order-3 sm:px-4.5 sm:py-2.5 sm:text-sm"
+        >
+          + Add Section
+        </button>
       </div>
     </header>
   );

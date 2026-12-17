@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
   closestCorners,
+  pointerWithin,
+  useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
@@ -14,7 +17,6 @@ import {
 import {
   SortableContext,
   arrayMove,
-  rectSortingStrategy,
   sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable';
 import { ApiError, api } from './api';
@@ -35,6 +37,99 @@ type ActiveDrag =
   | { type: 'section'; section: SectionWithTasks }
   | { type: 'task'; task: Task };
 
+const SECTION_COLUMNS_STORAGE_KEY = 'personal-todo-section-columns';
+
+function getColumnCount(width: number): number {
+  if (width >= 1280) return 4;
+  if (width >= 1024) return 3;
+  if (width >= 640) return 2;
+  return 1;
+}
+
+function loadStoredSectionColumns(): Record<number, number> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(SECTION_COLUMNS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const result: Record<number, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const id = Number(k);
+      if (Number.isInteger(id) && typeof v === 'number' && v >= 0) {
+        result[id] = v;
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function saveStoredSectionColumns(map: Record<number, number>) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      SECTION_COLUMNS_STORAGE_KEY,
+      JSON.stringify(map),
+    );
+  } catch {
+    // Ignore storage quota / private-mode errors
+  }
+}
+
+function BoardColumn({
+  columnIndex,
+  isDropTarget,
+  isDraggingSection,
+  children,
+}: {
+  columnIndex: number;
+  isDropTarget: boolean;
+  isDraggingSection: boolean;
+  children: ReactNode;
+}) {
+  const { setNodeRef } = useDroppable({
+    id: `column-${columnIndex}`,
+    data: { type: 'column', columnIndex },
+  });
+
+  return (
+    <div
+      ref={setNodeRef}
+      data-testid={`board-column-${columnIndex}`}
+      className={`flex min-w-0 flex-col gap-5 rounded-[22px] transition-colors ${
+        isDraggingSection ? 'min-h-[260px] p-1.5 -m-1.5' : ''
+      } ${
+        isDropTarget
+          ? 'bg-[#EAE3D9]/55 ring-2 ring-dashed ring-[#8C837A]/60'
+          : isDraggingSection
+            ? 'ring-1 ring-dashed ring-[#D6CFC5]/70'
+            : ''
+      }`}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Put `task` into the Section named by its sectionId, removing any other copy
+ * of it first. Used to roll back a single failed Task change without
+ * discarding unrelated edits made while the request was in flight.
+ */
+function replaceTask(
+  sections: SectionWithTasks[],
+  task: Task,
+): SectionWithTasks[] {
+  return sections.map((s) => {
+    const without = s.tasks.filter((t) => t.id !== task.id);
+    if (s.id === task.sectionId) {
+      return { ...s, tasks: sortTasks([...without, task]) };
+    }
+    return without.length === s.tasks.length ? s : { ...s, tasks: without };
+  });
+}
+
 function getErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError) return err.message;
   if (err instanceof Error && err.message) return err.message;
@@ -54,6 +149,23 @@ export function App() {
 
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
   const [overSectionId, setOverSectionId] = useState<number | null>(null);
+  const [overColumnIndex, setOverColumnIndex] = useState<number | null>(null);
+  const [columnCount, setColumnCount] = useState<number>(() =>
+    typeof window !== 'undefined' ? getColumnCount(window.innerWidth) : 3,
+  );
+  const [sectionColumns, setSectionColumns] = useState<Record<number, number>>(
+    () => loadStoredSectionColumns(),
+  );
+
+  useEffect(() => {
+    const onResize = () => setColumnCount(getColumnCount(window.innerWidth));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    saveStoredSectionColumns(sectionColumns);
+  }, [sectionColumns]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -83,6 +195,16 @@ export function App() {
 
   const isSearching = searchQuery.trim().length > 0;
 
+  const activeTaskCount = useMemo(
+    () =>
+      sections.reduce(
+        (count, section) =>
+          count + section.tasks.filter((task) => !task.isCompleted).length,
+        0,
+      ),
+    [sections],
+  );
+
   const visibleTasksBySectionId = useMemo(() => {
     const map = new Map<number, Task[]>();
     for (const section of sections) {
@@ -91,9 +213,52 @@ export function App() {
     return map;
   }, [sections, searchQuery]);
 
+  const columns = useMemo(() => {
+    const cols: SectionWithTasks[][] = Array.from(
+      { length: columnCount },
+      () => [],
+    );
+    sections.forEach((section, index) => {
+      const saved = sectionColumns[section.id];
+      const targetCol =
+        saved !== undefined
+          ? Math.min(saved, columnCount - 1)
+          : index % columnCount;
+      cols[targetCol].push(section);
+    });
+    return cols;
+  }, [sections, sectionColumns, columnCount]);
+
+  const collisionDetection = useCallback<CollisionDetection>((args) => {
+    const activeType = args.active.data.current?.type;
+    if (activeType === 'task') {
+      const sectionContainers = args.droppableContainers.filter(
+        (c) => c.data.current?.type === 'section',
+      );
+      return closestCorners({ ...args, droppableContainers: sectionContainers });
+    }
+    const pointerCollisions = pointerWithin(args);
+    if (pointerCollisions.length > 0) {
+      const sectionHit = pointerCollisions.find(
+        (c) => c.data?.droppableContainer?.data?.current?.type === 'section',
+      );
+      return sectionHit ? [sectionHit] : pointerCollisions;
+    }
+    return closestCorners(args);
+  }, []);
+
   async function handleCreateSection(title: string) {
     try {
       const created = await api.createSection(title);
+      // Place new Section in the first empty column, or the least-populated (rightmost on tie)
+      const counts = columns.map((c) => c.length);
+      const emptyIdx = counts.findIndex((c) => c === 0);
+      let targetCol = emptyIdx;
+      if (targetCol === -1) {
+        const minCount = Math.min(...counts);
+        targetCol = counts.lastIndexOf(minCount);
+      }
+      setSectionColumns((prev) => ({ ...prev, [created.id]: targetCol }));
       setSections((prev) => sortSections([...prev, created]));
       setError(null);
     } catch (err) {
@@ -102,7 +267,7 @@ export function App() {
   }
 
   async function handleRenameSection(sectionId: number, title: string) {
-    const previous = sections;
+    const previousTitle = sections.find((s) => s.id === sectionId)?.title;
     setSections((prev) =>
       prev.map((s) => (s.id === sectionId ? { ...s, title } : s)),
     );
@@ -117,19 +282,37 @@ export function App() {
       );
       setError(null);
     } catch (err) {
-      setSections(previous);
+      if (previousTitle !== undefined) {
+        setSections((prev) =>
+          prev.map((s) =>
+            s.id === sectionId ? { ...s, title: previousTitle } : s,
+          ),
+        );
+      }
       setError(getErrorMessage(err, 'Failed to rename Section.'));
     }
   }
 
   async function handleDeleteSection(sectionId: number) {
-    const previous = sections;
+    const removed = sections.find((s) => s.id === sectionId);
     setSections((prev) => prev.filter((s) => s.id !== sectionId));
     try {
       await api.deleteSection(sectionId);
+      setSectionColumns((prev) => {
+        if (!(sectionId in prev)) return prev;
+        const next = { ...prev };
+        delete next[sectionId];
+        return next;
+      });
       setError(null);
     } catch (err) {
-      setSections(previous);
+      if (removed) {
+        setSections((prev) =>
+          prev.some((s) => s.id === sectionId)
+            ? prev
+            : sortSections([...prev, removed]),
+        );
+      }
       setError(getErrorMessage(err, 'Failed to delete Section.'));
     }
   }
@@ -171,19 +354,7 @@ export function App() {
       completedAt: nextCompleted ? new Date().toISOString() : null,
     };
 
-    const previous = sections;
-    setSections((prev) =>
-      prev.map((s) =>
-        s.id === task.sectionId
-          ? {
-              ...s,
-              tasks: sortTasks(
-                s.tasks.map((t) => (t.id === task.id ? optimisticTask : t)),
-              ),
-            }
-          : s,
-      ),
-    );
+    setSections((prev) => replaceTask(prev, optimisticTask));
 
     try {
       const updated = await api.updateTask(task.id, {
@@ -203,12 +374,15 @@ export function App() {
       );
       setError(null);
     } catch (err) {
-      setSections(previous);
+      setSections((prev) => replaceTask(prev, task));
       setError(getErrorMessage(err, 'Failed to update Task completion.'));
     }
   }
 
-  async function handleSaveTask(taskId: number, updates: UpdateTaskInput) {
+  async function handleSaveTask(
+    taskId: number,
+    updates: UpdateTaskInput,
+  ): Promise<boolean> {
     try {
       const updated = await api.updateTask(taskId, updates);
       setSections((prev) =>
@@ -224,13 +398,17 @@ export function App() {
         ),
       );
       setError(null);
+      return true;
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to save Task changes.'));
+      return false;
     }
   }
 
   async function handleDeleteTask(taskId: number) {
-    const previous = sections;
+    const removed = sections
+      .flatMap((s) => s.tasks)
+      .find((t) => t.id === taskId);
     setSections((prev) =>
       prev.map((s) => ({
         ...s,
@@ -241,22 +419,32 @@ export function App() {
       await api.deleteTask(taskId);
       setError(null);
     } catch (err) {
-      setSections(previous);
+      if (removed) setSections((prev) => replaceTask(prev, removed));
       setError(getErrorMessage(err, 'Failed to delete Task.'));
     }
   }
 
-  async function handleReorderSections(orderedIds: number[]) {
-    const previous = sections;
-    const byId = new Map(sections.map((s) => [s.id, s]));
-    const reordered = orderedIds
-      .map((id, index) => {
-        const s = byId.get(id);
-        return s ? { ...s, position: index } : null;
-      })
-      .filter((s): s is SectionWithTasks => s !== null);
+  async function handleReorderSections(
+    orderedIds: number[],
+    nextColumnMap?: Record<number, number>,
+  ) {
+    const previousPositions = new Map(sections.map((s) => [s.id, s.position]));
+    const previousColumns = sectionColumns;
+    const nextPositions = new Map(orderedIds.map((id, index) => [id, index]));
 
-    setSections(reordered);
+    // Only positions change; Task edits made while this request is in
+    // flight must survive both the optimistic update and a rollback.
+    setSections((prev) =>
+      sortSections(
+        prev.map((s) => ({
+          ...s,
+          position: nextPositions.get(s.id) ?? s.position,
+        })),
+      ),
+    );
+    if (nextColumnMap) {
+      setSectionColumns(nextColumnMap);
+    }
 
     try {
       const updatedSections = await api.reorderSections(orderedIds);
@@ -277,7 +465,15 @@ export function App() {
       );
       setError(null);
     } catch (err) {
-      setSections(previous);
+      setSections((prev) =>
+        sortSections(
+          prev.map((s) => ({
+            ...s,
+            position: previousPositions.get(s.id) ?? s.position,
+          })),
+        ),
+      );
+      setSectionColumns(previousColumns);
       setError(getErrorMessage(err, 'Failed to reorder Sections.'));
     }
   }
@@ -285,7 +481,6 @@ export function App() {
   async function handleMoveTaskToSection(task: Task, targetSectionId: number) {
     if (task.sectionId === targetSectionId) return;
 
-    const previous = sections;
     const movedOptimistic: Task = {
       ...task,
       sectionId: targetSectionId,
@@ -322,7 +517,7 @@ export function App() {
       );
       setError(null);
     } catch (err) {
-      setSections(previous);
+      setSections((prev) => replaceTask(prev, task));
       setError(getErrorMessage(err, 'Failed to move Task.'));
     }
   }
@@ -339,11 +534,17 @@ export function App() {
   function handleDragOver(event: DragOverEvent) {
     const overData = event.over?.data.current as
       | { type: 'section'; section: SectionWithTasks }
+      | { type: 'column'; columnIndex: number }
       | undefined;
     if (overData?.type === 'section') {
       setOverSectionId(overData.section.id);
+      setOverColumnIndex(null);
+    } else if (overData?.type === 'column') {
+      setOverSectionId(null);
+      setOverColumnIndex(overData.columnIndex);
     } else {
       setOverSectionId(null);
+      setOverColumnIndex(null);
     }
   }
 
@@ -351,28 +552,86 @@ export function App() {
     const { active, over } = event;
     setActiveDrag(null);
     setOverSectionId(null);
+    setOverColumnIndex(null);
 
     if (!over) return;
 
     const activeData = active.data.current as ActiveDrag | undefined;
     const overData = over.data.current as
       | { type: 'section'; section: SectionWithTasks }
+      | { type: 'column'; columnIndex: number }
       | undefined;
 
-    if (!activeData || !overData || overData.type !== 'section') return;
+    if (!activeData || !overData) return;
 
     if (activeData.type === 'section') {
-      const fromIndex = sections.findIndex(
-        (s) => s.id === activeData.section.id,
+      const activeSection = activeData.section;
+      const sourceColIdx = columns.findIndex((col) =>
+        col.some((s) => s.id === activeSection.id),
       );
-      const toIndex = sections.findIndex((s) => s.id === overData.section.id);
-      if (fromIndex !== -1 && toIndex !== -1 && fromIndex !== toIndex) {
-        const nextOrder = arrayMove(sections, fromIndex, toIndex).map(
-          (s) => s.id,
+      if (sourceColIdx === -1) return;
+
+      // Snapshot every Section's current column so unaffected Sections stay put
+      const nextColMap: Record<number, number> = { ...sectionColumns };
+      columns.forEach((col, cIdx) => {
+        col.forEach((s) => {
+          nextColMap[s.id] = cIdx;
+        });
+      });
+
+      const nextCols = columns.map((col) => [...col]);
+
+      if (overData.type === 'column') {
+        const targetColIdx = overData.columnIndex;
+        if (
+          targetColIdx === sourceColIdx &&
+          nextCols[sourceColIdx][nextCols[sourceColIdx].length - 1]?.id ===
+            activeSection.id
+        ) {
+          return;
+        }
+        nextCols[sourceColIdx] = nextCols[sourceColIdx].filter(
+          (s) => s.id !== activeSection.id,
         );
-        void handleReorderSections(nextOrder);
+        nextCols[targetColIdx].push(activeSection);
+        nextColMap[activeSection.id] = targetColIdx;
+      } else if (overData.type === 'section') {
+        const overSection = overData.section;
+        if (overSection.id === activeSection.id) return;
+
+        const targetColIdx = columns.findIndex((col) =>
+          col.some((s) => s.id === overSection.id),
+        );
+        if (targetColIdx === -1) return;
+
+        if (sourceColIdx === targetColIdx) {
+          const col = nextCols[sourceColIdx];
+          const fromIdx = col.findIndex((s) => s.id === activeSection.id);
+          const toIdx = col.findIndex((s) => s.id === overSection.id);
+          if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+          nextCols[sourceColIdx] = arrayMove(col, fromIdx, toIdx);
+        } else {
+          // Move activeSection into targetColIdx without swapping overSection out
+          const globalFrom = sections.findIndex(
+            (s) => s.id === activeSection.id,
+          );
+          const globalTo = sections.findIndex((s) => s.id === overSection.id);
+          nextCols[sourceColIdx] = nextCols[sourceColIdx].filter(
+            (s) => s.id !== activeSection.id,
+          );
+          const overIdxInTarget = nextCols[targetColIdx].findIndex(
+            (s) => s.id === overSection.id,
+          );
+          const insertIdx =
+            globalFrom < globalTo ? overIdxInTarget + 1 : overIdxInTarget;
+          nextCols[targetColIdx].splice(insertIdx, 0, activeSection);
+          nextColMap[activeSection.id] = targetColIdx;
+        }
       }
-    } else if (activeData.type === 'task') {
+
+      const nextOrder = nextCols.flat().map((s) => s.id);
+      void handleReorderSections(nextOrder, nextColMap);
+    } else if (activeData.type === 'task' && overData.type === 'section') {
       const targetSectionId = overData.section.id;
       if (activeData.task.sectionId !== targetSectionId) {
         void handleMoveTaskToSection(activeData.task, targetSectionId);
@@ -383,12 +642,14 @@ export function App() {
   function handleDragCancel() {
     setActiveDrag(null);
     setOverSectionId(null);
+    setOverColumnIndex(null);
   }
 
   return (
-    <div className="flex min-h-full flex-col bg-slate-100 text-slate-900">
+    <div className="flex min-h-full flex-col bg-[#F5F1EA] text-[#1C1917]">
       <BoardHeader
         searchQuery={searchQuery}
+        activeTaskCount={activeTaskCount}
         onSearchChange={setSearchQuery}
         onAddSectionClick={() => setIsAddSectionOpen(true)}
       />
@@ -399,27 +660,27 @@ export function App() {
         </div>
       )}
 
-      <main className="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col px-3 py-4 sm:px-6 sm:py-6">
+      <main className="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col px-4 py-5 sm:px-6 sm:py-7">
         {loading ? (
           <div
-            className="flex flex-1 items-center justify-center text-sm text-slate-500"
+            className="flex flex-1 items-center justify-center text-sm text-[#78716C]"
             role="status"
           >
             Loading Board...
           </div>
         ) : sections.length === 0 ? (
           <div className="flex flex-1 items-center justify-center">
-            <div className="w-full max-w-md rounded-2xl border border-dashed border-slate-300 bg-white px-8 py-12 text-center shadow-2xs">
-              <h2 className="text-lg font-semibold text-slate-900">
+            <div className="w-full max-w-md rounded-[20px] border border-dashed border-[#CFC6B8] bg-[#FDFBF7] px-8 py-12 text-center shadow-[0_4px_16px_rgba(56,43,31,0.04)]">
+              <h2 className="font-display text-2xl font-normal text-[#1C1917]">
                 Your Board is empty
               </h2>
-              <p className="mt-2 text-sm text-slate-500">
+              <p className="mt-2 text-sm text-[#78716C]">
                 Create your first Section to start organizing your Tasks.
               </p>
               <button
                 type="button"
                 onClick={() => setIsAddSectionOpen(true)}
-                className="mt-6 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-2xs transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2"
+                className="mt-6 rounded-full bg-[#292524] px-5 py-2.5 text-sm font-medium text-[#FAF8F5] shadow-[0_2px_6px_rgba(41,37,36,0.16)] transition hover:bg-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#292524] focus:ring-offset-2 focus:ring-offset-[#FDFBF7]"
               >
                 + Add Section
               </button>
@@ -428,7 +689,7 @@ export function App() {
         ) : (
           <DndContext
             sensors={sensors}
-            collisionDetection={closestCorners}
+            collisionDetection={collisionDetection}
             onDragStart={handleDragStart}
             onDragOver={handleDragOver}
             onDragEnd={handleDragEnd}
@@ -436,12 +697,12 @@ export function App() {
           >
             <SortableContext
               items={sections.map((s) => `section-${s.id}`)}
-              strategy={rectSortingStrategy}
+              strategy={() => null}
             >
               {sections.length > 1 && (
                 <nav
                   aria-label="Jump to Section"
-                  className="mb-3 flex flex-wrap gap-2 sm:hidden"
+                  className="mb-3.5 flex flex-wrap gap-2 sm:hidden"
                 >
                   {sections.map((section) => (
                     <button
@@ -455,7 +716,7 @@ export function App() {
                             block: 'start',
                           });
                       }}
-                      className="touch-manipulation rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs active:bg-slate-100"
+                      className="touch-manipulation rounded-full border border-[#E7E0D5] bg-[#FDFBF7] px-3.5 py-1.5 text-xs font-medium text-[#44403C] shadow-[0_2px_6px_rgba(56,43,31,0.04)] active:bg-[#F2ECE3]"
                     >
                       {section.title}
                     </button>
@@ -463,34 +724,45 @@ export function App() {
                 </nav>
               )}
 
-              <div className="grid w-full grid-cols-[repeat(auto-fill,minmax(min(100%,19.5rem),1fr))] items-start gap-4 pb-6">
-                {sections.map((section) => (
-                  <SectionPanel
-                    key={section.id}
-                    section={section}
-                    visibleTasks={visibleTasksBySectionId.get(section.id) ?? []}
-                    isSearching={isSearching}
-                    isTaskDropTarget={
-                      activeDrag?.type === 'task' &&
-                      overSectionId === section.id &&
-                      activeDrag.task.sectionId !== section.id
+              <div className="grid w-full grid-cols-1 items-start gap-5 pb-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {columns.map((colSections, colIndex) => (
+                  <BoardColumn
+                    key={colIndex}
+                    columnIndex={colIndex}
+                    isDraggingSection={activeDrag?.type === 'section'}
+                    isDropTarget={
+                      activeDrag?.type === 'section' &&
+                      overColumnIndex === colIndex
                     }
-                    onRenameSection={handleRenameSection}
-                    onRequestDeleteSection={handleRequestDeleteSection}
-                    onCreateTask={handleCreateTask}
-                    onToggleTaskComplete={handleToggleTaskComplete}
-                    onSelectTask={setEditingTask}
-                    onDeleteTask={handleDeleteTask}
-                  />
+                  >
+                    {colSections.map((section) => (
+                      <SectionPanel
+                        key={section.id}
+                        section={section}
+                        visibleTasks={
+                          visibleTasksBySectionId.get(section.id) ?? []
+                        }
+                        isSearching={isSearching}
+                        isTaskDropTarget={
+                          activeDrag?.type === 'task' &&
+                          overSectionId === section.id &&
+                          activeDrag.task.sectionId !== section.id
+                        }
+                        isSectionDropTarget={
+                          activeDrag?.type === 'section' &&
+                          overSectionId === section.id &&
+                          activeDrag.section.id !== section.id
+                        }
+                        onRenameSection={handleRenameSection}
+                        onRequestDeleteSection={handleRequestDeleteSection}
+                        onCreateTask={handleCreateTask}
+                        onToggleTaskComplete={handleToggleTaskComplete}
+                        onSelectTask={setEditingTask}
+                        onDeleteTask={handleDeleteTask}
+                      />
+                    ))}
+                  </BoardColumn>
                 ))}
-
-                <button
-                  type="button"
-                  onClick={() => setIsAddSectionOpen(true)}
-                  className="hidden min-h-[56px] w-full touch-manipulation items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300/90 bg-slate-50/70 px-4 py-4 text-sm font-medium text-slate-600 transition hover:border-slate-400 hover:bg-white hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2 sm:flex"
-                >
-                  + Add Section
-                </button>
               </div>
             </SortableContext>
 

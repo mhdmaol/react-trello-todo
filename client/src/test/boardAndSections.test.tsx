@@ -15,7 +15,7 @@ describe('Board layout & Section management (Ticket 04)', () => {
     render(<App />);
 
     expect(
-      screen.getByRole('heading', { name: 'Personal Todo Board' }),
+      screen.getByRole('heading', { name: 'My Personal Board' }),
     ).toBeInTheDocument();
 
     const sections = await screen.findAllByRole('region');
@@ -234,7 +234,7 @@ describe('Board layout & Section management (Ticket 04)', () => {
 
     // Header and Board remain interactive
     expect(
-      screen.getByRole('heading', { name: 'Personal Todo Board' }),
+      screen.getByRole('heading', { name: 'My Personal Board' }),
     ).toBeInTheDocument();
 
     await user.click(within(alert).getByRole('button', { name: 'Dismiss' }));

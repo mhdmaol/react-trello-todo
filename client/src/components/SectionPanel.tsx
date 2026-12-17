@@ -9,6 +9,7 @@ interface SectionPanelProps {
   visibleTasks: Task[];
   isSearching: boolean;
   isTaskDropTarget: boolean;
+  isSectionDropTarget: boolean;
   onRenameSection: (sectionId: number, title: string) => Promise<void>;
   onRequestDeleteSection: (section: SectionWithTasks) => void;
   onCreateTask: (sectionId: number, title: string) => Promise<boolean>;
@@ -25,26 +26,26 @@ export function SectionPanelOverlay({
   visibleTasks: Task[];
 }) {
   return (
-    <div className="flex w-80 max-w-[90vw] shrink-0 flex-col rounded-xl border border-blue-300 bg-slate-50 p-3 shadow-xl ring-2 ring-blue-500/20">
-      <div className="flex items-center justify-between gap-2 pb-2">
+    <div className="flex w-80 max-w-[90vw] shrink-0 flex-col rounded-[20px] border border-[#C9C0B5] bg-[#FDFBF7] p-4 shadow-[0_14px_34px_rgba(56,43,31,0.14)] ring-2 ring-[#292524]/10">
+      <div className="flex items-center justify-between gap-2 pb-2.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="text-slate-400" aria-hidden="true">
+          <span className="text-[#B8AFA4]" aria-hidden="true">
             ⋮⋮
           </span>
-          <h2 className="truncate text-sm font-semibold text-slate-900">
+          <h2 className="truncate text-sm font-semibold text-[#292524]">
             {section.title}
           </h2>
-          <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-xs font-medium text-slate-600">
+          <span className="rounded-full bg-[#F2ECE3] px-2.5 py-0.5 text-xs font-medium text-[#57534E]">
             {section.tasks.length}
           </span>
         </div>
       </div>
-      <div className="mt-1 space-y-2">
+      <div className="mt-1 space-y-2.5">
         {visibleTasks.slice(0, 4).map((task) => (
           <TaskItemContent key={task.id} task={task} />
         ))}
         {visibleTasks.length > 4 && (
-          <p className="text-center text-xs text-slate-400">
+          <p className="text-center text-xs text-[#8C837A]">
             +{visibleTasks.length - 4} more Tasks
           </p>
         )}
@@ -58,6 +59,7 @@ export function SectionPanel({
   visibleTasks,
   isSearching,
   isTaskDropTarget,
+  isSectionDropTarget,
   onRenameSection,
   onRequestDeleteSection,
   onCreateTask,
@@ -74,6 +76,7 @@ export function SectionPanel({
   const [addingTask, setAddingTask] = useState(false);
 
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const renameSettledRef = useRef(false);
   const quickAddInputRef = useRef<HTMLInputElement>(null);
   const taskNodeMapRef = useRef<Map<number, HTMLDivElement>>(new Map());
   const prevTaskTopsRef = useRef<Map<number, number>>(new Map());
@@ -168,7 +171,7 @@ export function SectionPanel({
   });
 
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform: CSS.Translate.toString(transform),
     transition,
   };
 
@@ -184,6 +187,9 @@ export function SectionPanel({
   }, [isEditingTitle]);
 
   async function commitRename() {
+    // Enter/Escape close the editor, which unmounts the focused input; the
+    // trailing blur must not commit a second time (or commit after Escape).
+    if (renameSettledRef.current) return;
     const trimmed = draftTitle.trim();
     if (!trimmed) {
       setRenameError('Section title cannot be empty.');
@@ -195,6 +201,7 @@ export function SectionPanel({
     }
 
     setRenameError(null);
+    renameSettledRef.current = true;
     setIsEditingTitle(false);
 
     if (trimmed === section.title) {
@@ -205,6 +212,7 @@ export function SectionPanel({
   }
 
   function cancelRename() {
+    renameSettledRef.current = true;
     setDraftTitle(section.title);
     setRenameError(null);
     setIsEditingTitle(false);
@@ -246,16 +254,18 @@ export function SectionPanel({
       id={`section-panel-${section.id}`}
       aria-label={`Section ${section.title}`}
       data-testid={`section-panel-${section.id}`}
-      className={`flex w-full min-w-0 scroll-mt-28 flex-col rounded-xl border p-3 transition ${
+      className={`flex w-full min-w-0 scroll-mt-28 flex-col rounded-[20px] border p-4 transition ${
         isDragging
-          ? 'border-slate-300 bg-slate-100/70 opacity-40'
+          ? 'border-[#D6CFC5] bg-[#F5F1EA]/70 opacity-40'
           : isTaskDropTarget
-            ? 'border-blue-400 bg-blue-50/70 ring-2 ring-blue-500/20'
-            : 'border-slate-200/90 bg-slate-50/90 shadow-2xs'
+            ? 'border-[#3D8B62] bg-[#F2F7F4] ring-2 ring-[#3D8B62]/20'
+            : isSectionDropTarget
+              ? 'border-[#8C837A] bg-[#FAF6EE] ring-2 ring-[#292524]/20'
+              : 'border-[#E7E0D5] bg-[#FDFBF7] shadow-[0_4px_16px_rgba(56,43,31,0.04)]'
       }`}
     >
       {/* Section Header */}
-      <div className="flex items-start justify-between gap-2 pb-2">
+      <div className="flex items-start justify-between gap-2 pb-3">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <button
             type="button"
@@ -263,7 +273,7 @@ export function SectionPanel({
             title="Drag to reorder Section"
             {...attributes}
             {...listeners}
-            className="flex h-9 w-9 shrink-0 cursor-grab touch-none items-center justify-center rounded text-slate-400 hover:bg-slate-200/70 hover:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 active:cursor-grabbing sm:h-auto sm:w-auto sm:p-1"
+            className="flex h-9 w-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-[#B8AFA4] transition hover:bg-[#F2ECE3] hover:text-[#78716C] focus:outline-none focus:ring-2 focus:ring-[#292524]/20 active:cursor-grabbing sm:h-auto sm:w-auto sm:p-1"
           >
             <svg
               className="h-4 w-4"
@@ -304,10 +314,10 @@ export function SectionPanel({
                 onBlur={() => {
                   void commitRename();
                 }}
-                className="w-full rounded-md border border-blue-500 bg-white px-2 py-1 text-base font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 sm:py-0.5 sm:text-sm"
+                className="w-full rounded-lg border border-[#8C837A] bg-white px-2.5 py-1 text-base font-semibold text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#292524]/15 sm:py-0.5 sm:text-sm"
               />
               {renameError && (
-                <p className="mt-1 text-xs text-red-600" role="alert">
+                <p className="mt-1 text-xs text-[#DC5347]" role="alert">
                   {renameError}
                 </p>
               )}
@@ -316,12 +326,13 @@ export function SectionPanel({
             <button
               type="button"
               onClick={() => {
+                renameSettledRef.current = false;
                 setDraftTitle(section.title);
                 setRenameError(null);
                 setIsEditingTitle(true);
               }}
               title="Click to rename Section"
-              className="min-w-0 truncate rounded px-1 py-0.5 text-left text-sm font-semibold text-slate-900 hover:bg-slate-200/70 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="min-w-0 truncate rounded-lg px-1.5 py-0.5 text-left text-[15px] font-semibold text-[#292524] transition hover:bg-[#F2ECE3] focus:outline-none focus:ring-2 focus:ring-[#292524]/20"
             >
               {section.title}
             </button>
@@ -329,7 +340,7 @@ export function SectionPanel({
 
           <span
             aria-label={`${section.tasks.length} ${section.tasks.length === 1 ? 'Task' : 'Tasks'}`}
-            className="shrink-0 rounded-full bg-slate-200/80 px-2 py-0.5 text-xs font-medium text-slate-600"
+            className="shrink-0 rounded-full bg-[#F2ECE3] px-2.5 py-0.5 text-xs font-medium text-[#57534E]"
           >
             {isSearching
               ? `${visibleTasks.length}/${section.tasks.length}`
@@ -342,7 +353,7 @@ export function SectionPanel({
           onClick={() => onRequestDeleteSection(section)}
           aria-label={`Delete section ${section.title}`}
           title="Delete Section"
-          className="flex h-9 w-9 shrink-0 touch-manipulation items-center justify-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-400 sm:h-auto sm:w-auto sm:p-1"
+          className="flex h-9 w-9 shrink-0 touch-manipulation items-center justify-center rounded-full text-[#B8AFA4] transition hover:bg-[#DC5347]/10 hover:text-[#DC5347] focus:outline-none focus:ring-2 focus:ring-[#DC5347]/40 sm:h-auto sm:w-auto sm:p-1.5"
         >
           <svg
             className="h-4 w-4"
@@ -360,7 +371,7 @@ export function SectionPanel({
       </div>
 
       {/* Inline Quick-Add Task */}
-      <form onSubmit={handleQuickAddSubmit} className="mb-3">
+      <form onSubmit={handleQuickAddSubmit} className="mb-3.5">
         <input
           ref={quickAddInputRef}
           type="text"
@@ -374,19 +385,19 @@ export function SectionPanel({
           placeholder="+ Add a Task..."
           aria-label={`Add a Task to ${section.title}`}
           maxLength={255}
-          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 read-only:opacity-60 sm:py-2 sm:text-sm"
+          className="w-full rounded-xl border border-[#E7E0D5] bg-[#F7F3EC] px-3.5 py-2.5 text-base text-[#1C1917] placeholder:text-[#8C837A] transition focus:border-[#A89F94] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#292524]/10 read-only:opacity-60 sm:py-2 sm:text-sm"
         />
         {quickAddError && (
-          <p className="mt-1 text-xs text-red-600" role="alert">
+          <p className="mt-1.5 text-xs text-[#DC5347]" role="alert">
             {quickAddError}
           </p>
         )}
       </form>
 
       {/* Task List */}
-      <div className="relative flex min-h-[120px] flex-1 flex-col gap-2">
+      <div className="relative flex min-h-[120px] flex-1 flex-col gap-2.5">
         {visibleTasks.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-slate-200 px-3 py-6 text-center text-xs text-slate-400">
+          <div className="flex flex-1 items-center justify-center rounded-[14px] border border-dashed border-[#E2DACD] px-3 py-6 text-center text-xs text-[#8C837A]">
             {isSearching ? 'No matching Tasks' : 'No Tasks yet'}
           </div>
         ) : (

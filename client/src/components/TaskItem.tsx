@@ -30,23 +30,25 @@ export function TaskItemContent({
       data-testid={`task-item-${task.id}`}
       data-color-label={task.colorLabel ?? ''}
       onClick={() => onSelect?.(task)}
-      className={`group relative flex cursor-pointer touch-manipulation items-start gap-2.5 overflow-hidden rounded-lg border p-3.5 transition sm:p-3 ${
+      className={`group relative flex cursor-pointer touch-manipulation items-start gap-2.5 overflow-hidden rounded-[14px] border p-3.5 transition-all duration-200 sm:p-3.5 ${
         isOverlay
-          ? 'border-blue-300 bg-white shadow-lg ring-2 ring-blue-500/20'
+          ? 'border-[#C9C0B5] bg-white shadow-[0_12px_28px_rgba(56,43,31,0.14)] ring-2 ring-[#292524]/10'
           : task.isCompleted
-            ? 'border-slate-200/80 bg-slate-50/80 text-slate-400 hover:border-slate-300'
-            : 'border-slate-200 bg-white text-slate-900 shadow-2xs hover:border-slate-300 hover:shadow-xs'
+            ? 'border-[#ECE6DC] bg-[#F7F4EE] text-[#A8A29E] hover:border-[#DFD7CB]'
+            : 'border-[#E7E1D7] bg-white text-[#1C1917] shadow-[0_2px_6px_rgba(56,43,31,0.05)] hover:border-[#D6CFC5] hover:shadow-[0_4px_12px_rgba(56,43,31,0.07)]'
       }`}
     >
       {colorOption && (
         <span
           aria-label={`Color Label: ${colorOption.label}`}
-          className={`absolute inset-y-0 left-0 w-1.5 ${colorOption.barClass}`}
+          className={`absolute inset-y-2.5 left-1.5 w-[3.5px] rounded-full transition-opacity duration-200 ${colorOption.barClass} ${
+            task.isCompleted ? 'opacity-35' : 'opacity-100'
+          }`}
         />
       )}
 
       <div
-        className={`-m-1.5 flex items-center p-1.5 pt-1.5 sm:m-0 sm:p-0 sm:pt-0.5 ${colorOption ? 'pl-3 sm:pl-1.5' : ''}`}
+        className={`-m-1.5 flex items-center p-1.5 pt-1.5 sm:m-0 sm:p-0 sm:pt-0.5 ${colorOption ? 'pl-3.5 sm:pl-2' : ''}`}
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >
@@ -61,15 +63,15 @@ export function TaskItemContent({
           {task.isCompleted && (
             <span
               aria-hidden="true"
-              className="animate-check-ring pointer-events-none absolute inset-0 rounded-full bg-emerald-400/50"
+              className="animate-check-ring pointer-events-none absolute inset-0 rounded-full bg-[#3D8B62]/40"
             />
           )}
           <span
             aria-hidden="true"
-            className={`relative flex h-5 w-5 items-center justify-center rounded-full border-2 transition-all duration-200 ease-out peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 peer-focus-visible:ring-offset-2 group-active/check:scale-90 ${
+            className={`relative flex h-5 w-5 items-center justify-center rounded-full border-2 transition-all duration-200 ease-out peer-focus-visible:ring-2 peer-focus-visible:ring-[#292524] peer-focus-visible:ring-offset-2 group-active/check:scale-90 ${
               task.isCompleted
-                ? 'animate-check-pop border-emerald-500 bg-emerald-500 text-white shadow-xs shadow-emerald-500/30'
-                : 'border-slate-300 bg-white text-transparent group-hover/check:border-emerald-400 group-hover/check:bg-emerald-50/60'
+                ? 'animate-check-pop border-[#3D8B62] bg-[#3D8B62] text-white shadow-xs shadow-[#3D8B62]/30'
+                : 'border-[#C9C0B5] bg-[#FAF8F4] text-transparent group-hover/check:border-[#3D8B62] group-hover/check:bg-[#3D8B62]/10'
             }`}
           >
             <svg
@@ -86,7 +88,8 @@ export function TaskItemContent({
                 style={{
                   strokeDasharray: 16,
                   strokeDashoffset: task.isCompleted ? 0 : 16,
-                  transition: 'stroke-dashoffset 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  transition:
+                    'stroke-dashoffset 240ms cubic-bezier(0.22, 1, 0.36, 1)',
                 }}
               />
             </svg>
@@ -97,32 +100,22 @@ export function TaskItemContent({
       <div className="min-w-0 flex-1">
         <p
           className={`break-words text-sm leading-snug font-medium transition-colors duration-200 ${
-            task.isCompleted ? 'text-slate-400 line-through' : 'text-slate-800'
+            task.isCompleted ? 'text-[#A8A29E] line-through' : 'text-[#1C1917]'
           }`}
         >
           {task.title}
         </p>
 
         {hasDescription && (
-          <div
-            className="mt-1.5 flex items-center gap-1 text-xs text-slate-400"
-            title="Has description"
+          <p
+            className={`mt-1 line-clamp-1 text-xs leading-relaxed ${
+              task.isCompleted ? 'text-[#A8A29E]/80' : 'text-[#78716C]'
+            }`}
+            title={task.description ?? undefined}
             aria-label="Has description"
           >
-            <svg
-              className="h-3.5 w-3.5 shrink-0"
-              viewBox="0 0 20 20"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path
-                fillRule="evenodd"
-                d="M2 4.75A.75.75 0 012.75 4h14.5a.75.75 0 010 1.5H2.75A.75.75 0 012 4.75zm0 5A.75.75 0 012.75 9h14.5a.75.75 0 010 1.5H2.75A.75.75 0 012 9.75zm0 5A.75.75 0 012.75 14h9.5a.75.75 0 010 1.5h-9.5a.75.75 0 01-.75-.75z"
-                clipRule="evenodd"
-              />
-            </svg>
-            <span className="truncate">{task.description}</span>
-          </div>
+            {task.description}
+          </p>
         )}
       </div>
 
@@ -136,7 +129,7 @@ export function TaskItemContent({
           onPointerDown={(e) => e.stopPropagation()}
           aria-label={`Delete task "${task.title}"`}
           title="Delete Task"
-          className="-mt-1 -mr-1 flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-md text-slate-400 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-400 sm:h-7 sm:w-7 sm:text-slate-300 sm:group-hover:text-slate-400"
+          className="-mt-1 -mr-1 flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-full text-[#B8AFA4] transition hover:bg-[#DC5347]/10 hover:text-[#DC5347] focus:outline-none focus:ring-2 focus:ring-[#DC5347]/40 sm:h-7 sm:w-7 sm:text-[#D6CFC5] sm:group-hover:text-[#B8AFA4]"
         >
           <svg
             className="h-4 w-4"
@@ -162,7 +155,13 @@ export function TaskItem({
   onSelect,
   onDelete,
 }: TaskItemProps) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    isDragging,
+  } = useDraggable({
     id: `task-${task.id}`,
     data: {
       type: 'task',
@@ -172,7 +171,13 @@ export function TaskItem({
 
   return (
     <div
-      ref={setNodeRef}
+      ref={(node) => {
+        setNodeRef(node);
+        // Registering the wrapper as the activator makes the KeyboardSensor
+        // ignore Space/Enter coming from the nested checkbox and delete button,
+        // which would otherwise start a drag and swallow their own action.
+        setActivatorNodeRef(node);
+      }}
       {...attributes}
       {...listeners}
       className={isDragging ? 'opacity-40' : undefined}
